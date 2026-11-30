@@ -226,19 +226,32 @@ function numeroWhats(bruto){
   return n;
 }
 
+/* define o destino do botão: 1º link da planilha (como está), 2º número de WhatsApp, 3º nada */
+function montarLink(d){
+  let l = String(d.link || "").trim();
+  if(l){
+    if(/^[\d\s()+-]{8,}$/.test(l)) return "https://wa.me/" + numeroWhats(l) + "?text=" + encodeURIComponent(CONFIG.mensagemWhatsapp);
+    if(!/^[a-z][a-z0-9+.-]*:/i.test(l)) l = "https://" + l;
+    return l;
+  }
+  const bruto = d.whatsapp || CONFIG.whatsapp;
+  if(/^0+$/.test(String(bruto).replace(/\D/g,""))) return "#";
+  return "https://wa.me/" + numeroWhats(bruto) + "?text=" + encodeURIComponent(CONFIG.mensagemWhatsapp);
+}
+
 function aplicar(d){
   if(d.nome){ $("nome").textContent = d.nome; document.title = d.nome; }
   if(d.b1){ const t = dividir(d.b1); $("b1-titulo").textContent = t.titulo; $("b1-sub").textContent = t.sub; $("b1-sub").style.display = t.sub ? "" : "none"; }
   if(d.b2){ const t = dividir(d.b2); $("b2-titulo").textContent = t.titulo; $("b2-sub").textContent = t.sub; $("b2-sub").style.display = t.sub ? "" : "none"; }
   if(d.paragrafo) $("historia").textContent = d.paragrafo;
-  const num = numeroWhats(d.whatsapp || CONFIG.whatsapp);
-  $("btn1").href = "https://wa.me/" + num + "?text=" + encodeURIComponent(CONFIG.mensagemWhatsapp);
+  $("btn1").href = montarLink(d);
 }
 
 /* ---------- lê a planilha (coluna A: rótulo com ":" e, logo abaixo, o valor) ---------- */
 function rotulo(t){
   if(!/:\s*$/.test(t)) return null;
   const n = norm(t);
+  if(/link|url|endereco|site/.test(n)) return "link";
   if(/par\w*fo/.test(n)) return "paragrafo";
   if(/botao\s*1/.test(n)) return "b1";
   if(/botao\s*2/.test(n)) return "b2";
@@ -253,6 +266,12 @@ function interpretar(resposta){
   });
   const dados = {};
   linhas.forEach((t, i) => {
+    /* "LINK Whatsapp: google.com" — título e valor na mesma célula */
+    const mesma = t.match(/^([^:\n]{2,40}):[ \t]*(\S[\s\S]*)$/);
+    if(mesma){
+      const k = rotulo(mesma[1] + ":");
+      if(k === "link" || k === "whatsapp" || k === "nome"){ dados[k] = mesma[2].trim(); return; }
+    }
     const chave = rotulo(t);
     if(!chave) return;
     for(let j = i + 1; j < linhas.length; j++){
@@ -261,6 +280,12 @@ function interpretar(resposta){
       break;
     }
   });
+  if(!dados.link){
+    for(const t of linhas){
+      const m = t.match(/(https?:\/\/\S+|(?:www\.|wa\.me\/|api\.whatsapp\.com\/)\S+)/i);
+      if(m){ dados.link = m[1]; break; }
+    }
+  }
   return dados;
 }
 function buscarPlanilha(){
@@ -278,7 +303,7 @@ function buscarPlanilha(){
 }
 
 /* mostra o último conteúdo salvo na hora e atualiza com o da planilha */
-const CHAVE = "linkbio_dados_v1";
+const CHAVE = "linkbio_dados_v2";
 aplicar({nome: CONFIG.nome});
 try{ const salvo = JSON.parse(localStorage.getItem(CHAVE)); if(salvo) aplicar(salvo); }catch(e){}
 buscarPlanilha().then(r => {
