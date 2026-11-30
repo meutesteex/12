@@ -91,11 +91,11 @@ body{
 .banner .conteudo{position:relative;z-index:1;max-width:64%;display:flex;flex-direction:column;height:100%;min-height:160px}
 .selo{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#25d366;color:#fff;flex:none}
 .selo svg{width:19px;height:19px;fill:currentColor}
+.banner .selo{width:46px;height:46px;border-radius:13px;box-shadow:0 8px 20px -8px rgba(37,211,102,.75)}
+.banner .selo svg{width:28px;height:28px}
 .titulo{display:block;margin-top:18px;font-weight:800;font-size:21px;line-height:1.12;letter-spacing:-.03em;color:#fff}
 .sub{display:block;margin-top:8px;font-weight:500;font-size:13px;line-height:1.45;color:var(--suave)}
-.cta{
-  align-self:flex-start;margin-top:auto;padding-top:0;
-}
+.cta{align-self:flex-start;margin-top:auto}
 .cta span{
   display:inline-flex;align-items:center;gap:8px;margin-top:18px;
   padding:12px 15px;border-radius:11px;background:var(--rosa);color:#fff;
@@ -203,11 +203,7 @@ body{
    ===================================================== */
 const CONFIG = {
   planilhaId: "1jVC7PRo9yhhrWps0479hAex7UiUpE0bf5efeM7OOgqo",
-  nome: "Paola Salve",
-  // WhatsApp com DDI + DDD + número, só dígitos. Ex.: 5518999999999
-  // (também pode ficar na planilha, veja o rótulo "WhatsApp:")
-  whatsapp: "5500000000000",
-  mensagemWhatsapp: "Olá! Vim pelo seu Instagram e gostaria de agendar uma consulta."
+  nome: "Paola Salve"
 };
 
 const $ = id => document.getElementById(id);
@@ -220,42 +216,35 @@ function dividir(texto){
   return {titulo:m[1].replace(/,$/,""), sub:m[2]};
 }
 
-function numeroWhats(bruto){
-  let n = String(bruto||"").replace(/\D/g,"");
-  if(n.length === 10 || n.length === 11) n = "55" + n;
-  return n;
-}
-
-/* define o destino do botão: 1º link da planilha (como está), 2º número de WhatsApp, 3º nada */
-function montarLink(d){
-  let l = String(d.link || "").trim();
-  if(l){
-    if(/^[\d\s()+-]{8,}$/.test(l)) return "https://wa.me/" + numeroWhats(l) + "?text=" + encodeURIComponent(CONFIG.mensagemWhatsapp);
-    if(!/^[a-z][a-z0-9+.-]*:/i.test(l)) l = "https://" + l;
-    return l;
-  }
-  const bruto = d.whatsapp || CONFIG.whatsapp;
-  if(/^0+$/.test(String(bruto).replace(/\D/g,""))) return "#";
-  return "https://wa.me/" + numeroWhats(bruto) + "?text=" + encodeURIComponent(CONFIG.mensagemWhatsapp);
+/* qualquer link serve: com ou sem "https://", com ou sem título antes ("Link: ...") */
+function acharLink(t){
+  const v = t.replace(/^[^:\s]{1,40}(?:\s[^:\s]{1,40}){0,3}:\s+(?=\S+$)/, "").trim();
+  if(/\s/.test(v)) return "";
+  if(/^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(v) || /^(mailto|tel):\S+$/i.test(v)) return v;
+  if(/^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(\/\S*)?$/i.test(v)) return "https://" + v;
+  return "";
 }
 
 function aplicar(d){
   if(d.nome){ $("nome").textContent = d.nome; document.title = d.nome; }
-  if(d.b1){ const t = dividir(d.b1); $("b1-titulo").textContent = t.titulo; $("b1-sub").textContent = t.sub; $("b1-sub").style.display = t.sub ? "" : "none"; }
-  if(d.b2){ const t = dividir(d.b2); $("b2-titulo").textContent = t.titulo; $("b2-sub").textContent = t.sub; $("b2-sub").style.display = t.sub ? "" : "none"; }
+  [["b1", d.b1], ["b2", d.b2]].forEach(([k, txt]) => {
+    if(!txt) return;
+    const t = dividir(txt);
+    $(k + "-titulo").textContent = t.titulo;
+    $(k + "-sub").textContent = t.sub;
+    $(k + "-sub").style.display = t.sub ? "" : "none";
+  });
   if(d.paragrafo) $("historia").textContent = d.paragrafo;
-  $("btn1").href = montarLink(d);
+  if(d.link) $("btn1").href = d.link;
 }
 
-/* ---------- lê a planilha (coluna A: rótulo com ":" e, logo abaixo, o valor) ---------- */
+/* ---------- lê a planilha: o 1º link do topo vira o botão; textos pelos rótulos com ":" ---------- */
 function rotulo(t){
   if(!/:\s*$/.test(t)) return null;
   const n = norm(t);
-  if(/link|url|endereco|site/.test(n)) return "link";
   if(/par\w*fo/.test(n)) return "paragrafo";
   if(/botao\s*1/.test(n)) return "b1";
   if(/botao\s*2/.test(n)) return "b2";
-  if(/whats|numero|telefone|celular/.test(n)) return "whatsapp";
   if(/^nome/.test(n)) return "nome";
   return null;
 }
@@ -265,13 +254,8 @@ function interpretar(resposta){
     return c ? String(c.v).trim() : "";
   });
   const dados = {};
+  for(const t of linhas){ const l = acharLink(t); if(l){ dados.link = l; break; } }
   linhas.forEach((t, i) => {
-    /* "LINK Whatsapp: google.com" — título e valor na mesma célula */
-    const mesma = t.match(/^([^:\n]{2,40}):[ \t]*(\S[\s\S]*)$/);
-    if(mesma){
-      const k = rotulo(mesma[1] + ":");
-      if(k === "link" || k === "whatsapp" || k === "nome"){ dados[k] = mesma[2].trim(); return; }
-    }
     const chave = rotulo(t);
     if(!chave) return;
     for(let j = i + 1; j < linhas.length; j++){
@@ -280,12 +264,6 @@ function interpretar(resposta){
       break;
     }
   });
-  if(!dados.link){
-    for(const t of linhas){
-      const m = t.match(/(https?:\/\/\S+|(?:www\.|wa\.me\/|api\.whatsapp\.com\/)\S+)/i);
-      if(m){ dados.link = m[1]; break; }
-    }
-  }
   return dados;
 }
 function buscarPlanilha(){
@@ -303,7 +281,7 @@ function buscarPlanilha(){
 }
 
 /* mostra o último conteúdo salvo na hora e atualiza com o da planilha */
-const CHAVE = "linkbio_dados_v2";
+const CHAVE = "linkbio_dados_v3";
 aplicar({nome: CONFIG.nome});
 try{ const salvo = JSON.parse(localStorage.getItem(CHAVE)); if(salvo) aplicar(salvo); }catch(e){}
 buscarPlanilha().then(r => {
