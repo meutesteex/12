@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Links</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --fundo: #e8eef2;
+    --texto: #13202b;
+    --suave: #54657a;
+    --botao: #ffffff;
+    --borda: #c9d5de;
+    --cor: #1f6f8b; /* cor do cliente, definida no código abaixo */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fundo: #10181f;
+      --texto: #eaf0f4;
+      --suave: #9fb0bf;
+      --botao: #18232d;
+      --borda: #2a3945;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    background: var(--fundo);
+    color: var(--texto);
+    font-family: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: max(32px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom));
+    display: flex;
+    justify-content: center;
+  }
+  main { width: 100%; max-width: 440px; text-align: center; }
+  .avatar {
+    width: 88px; height: 88px; border-radius: 50%;
+    background: var(--cor); color: #fff;
+    display: grid; place-items: center;
+    font-size: 32px; font-weight: 700;
+    margin: 8px auto 16px;
+  }
+  h1 { font-size: 24px; line-height: 1.2; margin: 0 0 6px; }
+  .bio { color: var(--suave); font-size: 16px; line-height: 1.5; margin: 0 auto 28px; max-width: 34ch; }
+  .lista { display: grid; gap: 12px; }
+  .lista a {
+    display: block;
+    padding: 16px 20px;
+    background: var(--botao);
+    color: var(--texto);
+    border: 1.5px solid var(--borda);
+    border-radius: 14px;
+    font-weight: 600; font-size: 16px;
+    text-decoration: none;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .lista a:hover { background: var(--cor); border-color: var(--cor); color: #fff; }
+  .lista a:focus-visible { outline: 3px solid var(--cor); outline-offset: 3px; }
+  .aviso { color: var(--suave); font-size: 15px; margin-top: 8px; }
+  @media (prefers-reduced-motion: reduce) { .lista a { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="avatar" id="avatar" aria-hidden="true"></div>
+  <h1 id="nome"></h1>
+  <p class="bio" id="bio" hidden></p>
+  <nav class="lista" id="lista" aria-label="Links"></nav>
+</main>
+
+<script>
+/* ============================================================
+   CONFIGURAÇÃO — é aqui que você cadastra os clientes
+   Cada cliente tem:
+     planilha → link de compartilhamento da planilha do Google
+                (a planilha precisa estar como "Qualquer pessoa
+                com o link pode ver")
+     cor → cor do avatar e dos botões ao passar o mouse
+     bio → (opcional) frase curta; também pode vir da planilha
+   Endereço da página de cada cliente: seusite.com/?c=chave
+
+   A planilha é lida assim (tudo na coluna A, um item por linha):
+     NOME: Lele Cabral
+     BIO: Frase curta (opcional)
+     LINK DO WHATSAPP: 11999999999
+     LINK DO INSTAGRAM: instagram.com/usuario
+     LINK DO AGENDAMENTO: seusite.com/agendar
+   Qualquer linha "LINK DO ...: endereço" vira um botão.
+   ============================================================ */
+const CLIENTES = {
+  lele: {
+    cor: "#1f6f8b",
+    bio: "",
+    planilha: "https://docs.google.com/spreadsheets/d/1tYNIAG65kxnVjjIiU_G4Bxtg6lNylE7bKaqR-Kka8NM/edit?usp=sharing"
+  }
+};
+
+/* Nomes dos botões (chave = palavra depois de "LINK DO/DA") */
+const ROTULOS = {
+  whatsapp: "Falar no WhatsApp", instagram: "Instagram", agendamento: "Agendar horário",
+  site: "Site", youtube: "YouTube", tiktok: "TikTok", facebook: "Facebook",
+  linkedin: "LinkedIn", telefone: "Ligar", email: "E-mail"
+};
+
+/* ---------- código (não precisa mexer daqui para baixo) ---------- */
+
+function carregarPlanilha(link) {
+  const m = link.match(/\/d\/([\w-]+)/);
+  const id = m ? m[1] : link;
+  return new Promise((resolve, reject) => {
+    const cb = "planilha_" + Date.now();
+    const s = document.createElement("script");
+    const fim = () => { delete window[cb]; s.remove(); clearTimeout(tempo); };
+    const tempo = setTimeout(() => { fim(); reject(new Error("tempo esgotado")); }, 12000);
+    window[cb] = resp => { fim(); resp && resp.table ? resolve(resp.table) : reject(new Error("planilha sem acesso")); };
+    s.onerror = () => { fim(); reject(new Error("falha ao carregar")); };
+    s.src = "https://docs.google.com/spreadsheets/d/" + id +
+            "/gviz/tq?headers=0&tqx=responseHandler:" + cb;
+    document.head.appendChild(s);
+  });
+}
+
+function tabelaParaLinhas(t) {
+  const linhas = [];
+  if (t.cols) linhas.push(t.cols.map(c => c.label || ""));
+  (t.rows || []).forEach(r => linhas.push((r.c || []).map(c => c ? (c.v != null ? String(c.v) : (c.f || "")) : "")));
+  return linhas;
+}
+
+const limpar = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+function ajustarUrl(chave, valor) {
+  if (/^https?:\/\/|^mailto:|^tel:/i.test(valor)) return valor;
+  if (chave === "whatsapp" && /^[\d\s()+-]+$/.test(valor)) {
+    let n = valor.replace(/\D/g, "");
+    if (n.length <= 11) n = "55" + n;
+    return "https://wa.me/" + n;
+  }
+  if (chave === "email" && valor.includes("@")) return "mailto:" + valor;
+  return "https://" + valor;
+}
+
+function lerPlanilha(linhas) {
+  const dados = { nome: "", bio: "", links: [] };
+  linhas.forEach(l => {
+    let rotulo, valor;
+    if ((l[1] || "").trim()) { rotulo = l[0] || ""; valor = l[1]; }
+    else {
+      const t = l[0] || "", i = t.indexOf(":");
+      if (i < 0) return;
+      rotulo = t.slice(0, i); valor = t.slice(i + 1);
+    }
+    rotulo = rotulo.replace(/:\s*$/, "").trim(); valor = valor.trim();
+    if (!rotulo || !valor) return;
+    const r = limpar(rotulo);
+    if (r === "nome") dados.nome = valor;
+    else if (r === "bio") dados.bio = valor;
+    else if (r.startsWith("link")) {
+      const chave = r.replace(/^link\s+(d[oae]s?\s+)?/, "");
+      const titulo = ROTULOS[chave] || chave.charAt(0).toUpperCase() + chave.slice(1);
+      dados.links.push({ titulo, url: ajustarUrl(chave, valor) });
+    }
+  });
+  return dados;
+}
+
+function desenhar(dados, cliente) {
+  const nome = dados.nome || "Links";
+  const bio = dados.bio || cliente.bio || "";
+  document.title = nome;
+  document.getElementById("nome").textContent = nome;
+  document.getElementById("bio").textContent = bio;
+  document.getElementById("bio").hidden = !bio;
+  document.getElementById("avatar").textContent = nome.charAt(0).toUpperCase();
+
+  const lista = document.getElementById("lista");
+  lista.textContent = "";
+  if (!dados.links.length) {
+    const p = document.createElement("p");
+    p.className = "aviso";
+    p.textContent = "Nenhum link cadastrado ainda.";
+    lista.appendChild(p);
+    return;
+  }
+  dados.links.forEach(l => {
+    const a = document.createElement("a");
+    a.href = l.url;
+    a.textContent = l.titulo;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    lista.appendChild(a);
+  });
+}
+
+async function iniciar() {
+  const chaves = Object.keys(CLIENTES);
+  const pedido = new URLSearchParams(location.search).get("c");
+  const chave = CLIENTES[pedido] ? pedido : chaves[0];
+  const cliente = CLIENTES[chave];
+  document.documentElement.style.setProperty("--cor", cliente.cor);
+
+  const guardado = "pagina:" + chave;
+  try {
+    const dados = lerPlanilha(tabelaParaLinhas(await carregarPlanilha(cliente.planilha)));
+    desenhar(dados, cliente);
+    try { localStorage.setItem(guardado, JSON.stringify(dados)); } catch (e) {}
+  } catch (erro) {
+    let copia = null;
+    try { copia = JSON.parse(localStorage.getItem(guardado)); } catch (e) {}
+    if (copia) { desenhar(copia, cliente); return; }
+    desenhar({ nome: "", bio: "", links: [] }, cliente);
+    document.getElementById("lista").firstChild.textContent =
+      "Não foi possível carregar os links (" + erro.message + "). Confira se a planilha está compartilhada com qualquer pessoa que tenha o link.";
+  }
+}
+iniciar();
+</script>
+</body>
+</html>
